@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  # Outer Nginx Proxy
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    container_name: dcim-nginx
+    ports:
+      - "80:80"
+    volumes:
+      # Mount configuration for runtime updates
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+      # - database
+    networks:
+      - dcim-network
+    restart: unless-stopped
+
+  # Frontend Angular Container
+  frontend:
+    build:
+      context: ./dcim_frontend
+      dockerfile: Dockerfile
+    container_name: dcim-frontend
+    # Internal port is 4200. No external mapping needed because outer nginx proxies to it.
+    expose:
+      - "4200"
+    networks:
+      - dcim-network
+    restart: unless-stopped
+
+  # Backend FastAPI Container
+  backend:
+    build:
+      context: ./dcim_backend_fastapi
+      dockerfile: Dockerfile
+    container_name: dcim-backend
+    expose:
+      - "8000"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      # Add other env vars as needed
+    networks:
+      - dcim-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health').read()"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+networks:
+  dcim-network:
+    driver: bridge
+    name: dcim-network
